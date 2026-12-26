@@ -2,8 +2,6 @@
 
 An end-to-end machine learning pipeline for **retail customer segmentation, predictive segment classification, and model interpretability (XAI)** using **RFM (Recency, Frequency, Monetary)** analysis on transactional e-commerce data (`Online Retail.xlsx`, 541,909 transactions).
 
-> Developed as the **Machine Learning Lab Final Project** (M.Tech in Computer Engineering — AI & Data Science, VJTI Mumbai, 2025–26).
-
 ---
 
 ## Key Highlights
@@ -137,11 +135,3 @@ python src/part2_xai_pipeline.py --data "data/Online Retail.xlsx"
 ```
 
 Generated CSVs, plots, and LIME HTML reports are saved under `outputs/local_runs/`.
-
----
-
-## Authors & Acknowledgements
-
-- **Adithya Ramesh Shenoy**
-- **Uzair Afnan Farooq Shaikh**
-- Guided by **Prof. Seema Schrawne**, Department of Computer Engineering & IT, Veermata Jijabai Technological Institute (VJTI), Mumbai.

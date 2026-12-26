@@ -24,10 +24,11 @@ from sklearn.metrics import (
     classification_report,
     confusion_matrix,
     davies_bouldin_score,
+    log_loss,
     roc_auc_score,
     silhouette_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GridSearchCV, train_test_split
 from sklearn.neighbors import NearestNeighbors
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
@@ -55,14 +56,18 @@ def load_dataset(data_path: Path, download: bool = False) -> pd.DataFrame:
         data_path = matches[0]
 
     print(f"Loading dataset from: {data_path}")
-    return pd.read_excel(data_path)
+    if data_path.suffix.lower() in {".xlsx", ".xls"}:
+        return pd.read_excel(data_path)
+    return pd.read_csv(data_path, encoding="ISO-8859-1")
 
 
 def clean_and_build_rfm(df: pd.DataFrame) -> pd.DataFrame:
     """Clean raw transactions and compute log-transformed RFM features."""
     print(f"Raw shape: {df.shape}")
     df = df.dropna(subset=["CustomerID", "Description"]).copy()
-    df = df[(df["Quantity"] > 0) & (df["UnitPrice"] > 0)]
+    df["InvoiceNo"] = df["InvoiceNo"].astype(str)
+    df = df[~df["InvoiceNo"].str.startswith("C")]
+    df = df[(df["Quantity"] > 0) & (df["UnitPrice"] > 0)].drop_duplicates()
     df["TotalSum"] = df["Quantity"] * df["UnitPrice"]
     df["InvoiceDate"] = pd.to_datetime(df["InvoiceDate"])
     print(f"Cleaned shape: {df.shape}")
@@ -174,24 +179,52 @@ def run_supervised(rfm: pd.DataFrame, X_scaled: np.ndarray, out_dir: Path) -> No
     )
 
     models = {
-        "Logistic Regression": (LogisticRegression(max_iter=1000, random_state=42), X_train_s, X_test_s),
-        "Random Forest": (RandomForestClassifier(n_estimators=200, random_state=42), X_train_r, X_test_r),
-        "Neural Network (MLP)": (MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=500, random_state=42), X_train_s, X_test_s),
+        "Logistic Regression": (
+            LogisticRegression(random_state=42),
+            {"C": [0.1, 1, 10, 100], "solver": ["lbfgs"], "max_iter": [500]},
+            X_train_s,
+            X_test_s,
+        ),
+        "Random Forest": (
+            RandomForestClassifier(random_state=42),
+            {"n_estimators": [100, 200], "max_depth": [None, 10, 20]},
+            X_train_r,
+            X_test_r,
+        ),
+        "Neural Network (MLP)": (
+            MLPClassifier(random_state=42, early_stopping=True),
+            {"hidden_layer_sizes": [(16, 8), (32, 16)], "alpha": [1e-4, 1e-3], "learning_rate_init": [1e-3, 1e-2], "max_iter": [500]},
+            X_train_s,
+            X_test_s,
+        ),
     }
 
     results = []
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     feature_names = ["Recency_log", "Frequency_log", "Monetary_log"]
 
-    for ax, (name, (model, Xtr, Xte)) in zip(axes, models.items()):
-        model.fit(Xtr, y_train)
+    for ax, (name, (estimator, param_grid, Xtr, Xte)) in zip(axes, models.items()):
+        grid = GridSearchCV(estimator, param_grid, cv=5, scoring="accuracy", n_jobs=-1)
+        grid.fit(Xtr, y_train)
+        model = grid.best_estimator_
         preds = model.predict(Xte)
+        proba = model.predict_proba(Xte)
         acc = accuracy_score(y_test, preds)
-        auc = roc_auc_score(y_test, model.predict_proba(Xte), multi_class="ovr")
-        results.append({"Model": name, "Accuracy": acc, "ROC-AUC (OvR)": auc})
+        auc = roc_auc_score(y_test, proba, multi_class="ovr", average="macro")
+        ll = log_loss(y_test, proba)
+        results.append(
+            {
+                "Model": name,
+                "Accuracy": round(acc, 4),
+                "ROC-AUC (Macro)": round(auc, 4),
+                "Log Loss": round(ll, 4),
+                "Best Params": str(grid.best_params_),
+            }
+        )
 
         print(f"\n--- {name} ---")
-        print(f"Accuracy: {acc:.4f} | ROC-AUC (OvR): {auc:.4f}")
+        print(f"Best params: {grid.best_params_}")
+        print(f"Accuracy: {acc:.4f} | ROC-AUC (Macro): {auc:.4f} | Log Loss: {ll:.4f}")
         print(classification_report(y_test, preds))
 
         cm = confusion_matrix(y_test, preds)

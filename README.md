@@ -6,9 +6,9 @@ An end-to-end machine learning pipeline for **retail customer segmentation, pred
 
 ## Key Highlights
 
-- **Data Engineering & RFM Extraction:** Cleaned 541,909 raw transactions down to 397,884 valid records (4,372 unique customers), applied `log1p` transforms to cut skewness (**Monetary: 19.32 → 0.39**, **Frequency: 12.07 → 1.21**), and standardized features with `StandardScaler`.
+- **Data Engineering & RFM Extraction:** Cleaned 541,909 raw transactions down to 397,884 valid records (26.58% reduction; 4,372 unique customers), applied `log1p` transforms to cut skewness (**Monetary: 19.32 → 0.39**, **Frequency: 12.07 → 1.21**, **Recency: 1.25 → -0.38**), and standardized features with `StandardScaler`.
 - **Unsupervised Clustering Benchmark:** Evaluated **K-Means**, **DBSCAN**, **Hierarchical (Ward & Complete)**, and **Gaussian Mixture Models (GMM)** using Elbow/WCSS, Silhouette Score, Davies-Bouldin Index, and Calinski-Harabasz Score.
-- **Supervised Segment Classification:** Trained **Logistic Regression**, **Random Forest**, and **Neural Network (MLP)** classifiers on K-Means cluster labels (`k=4`), achieving **99.85% test accuracy** and **1.0000 AUC** with Logistic Regression.
+- **Supervised Segment Classification:** Trained **Logistic Regression**, **Random Forest**, and **Neural Network (MLP)** classifiers with 5-fold `GridSearchCV` on K-Means cluster labels (`k=4`), achieving **99.85% test accuracy**, **1.0000 Macro ROC-AUC**, and **0.0194 Log Loss** with Logistic Regression.
 - **Explainable AI (XAI):** Interpreted model predictions globally and locally using **Permutation Importance**, **SHAP**, and **LIME**, identifying **Recency** as the single strongest driver of customer segment membership.
 
 ---
@@ -48,18 +48,31 @@ Phase 3: Supervised Classification & Explainable AI
 | 2 | **Potential (Mid)** | 71.08 | 4.08 | 1,802.83 | 1,173 | 27.0% |
 | 3 | **At Risk** | 182.50 | 1.32 | 343.45 | 1,612 | 37.2% |
 
-### 2. Supervised Model Comparison
+### 2. Clustering Comparison (Part 1)
 
-| Model | Test Accuracy | Notes |
-| :--- | :---: | :--- |
-| **Logistic Regression** | **0.9985** | Best overall (AUC = 1.0000); fast & interpretable |
-| Neural Network (MLP) | 0.99 | Strong non-linear fit; 99% macro F1 |
-| Random Forest | 0.97 | Scale-invariant baseline; 97% macro F1 |
+| Algorithm | Clusters | Noise Points | Silhouette Score | Davies-Bouldin Index | Calinski-Harabasz Score |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **K-Means (`k=4`)** | 4 | 0 | 0.3371 | 1.0101 | 3328.99 |
+| **DBSCAN (`eps=0.5`)** | 1 | 1 | N/A | N/A | N/A |
 
-### 3. Feature Importance
+### 3. Supervised Model Benchmark (Hold-Out Test Set, `n = 1,302`)
+
+| Model | Test Accuracy | ROC-AUC (Macro) | Log Loss | Best Hyperparameters |
+| :--- | :---: | :---: | :---: | :--- |
+| **Logistic Regression** | **0.9985** | **1.0000** | **0.0194** | `C=100, solver='lbfgs', max_iter=500` |
+| **Neural Network (MLP)** | 0.9885 | 0.9999 | 0.0271 | `hidden=(32, 16), alpha=1e-4, lr=0.01` |
+| **Random Forest** | 0.9731 | 0.9991 | 0.0853 | `n_estimators=100, max_depth=None` |
+
+### 4. Feature Importance (Explainable AI)
+
+| Feature | Random Forest Importance (Log-RFM) |
+| :--- | :---: |
+| **Recency** | **0.4077** |
+| **Monetary** | 0.3142 |
+| **Frequency** | 0.2781 |
 
 - **Permutation Importance (Part 1, `log1p` RFM):** Recency (`0.436–0.449`) > Monetary (`0.348–0.354`) > Frequency (`0.309–0.319`)
-- **Random Forest XAI (Part 2, raw + quantile scores):** `Recency` (`0.6211`) + `R_Score` (`0.2935`) account for **91.46%** of total importance.
+- **Random Forest XAI (Part 2, raw + quantile scores):** `Recency` (`0.6211`) + `R_Score` (`0.2935`) account for **91.46%** of total importance, confirmed by both **SHAP** global summary plots and **LIME** local instance explanations.
 
 ---
 

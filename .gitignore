@@ -1,0 +1,19 @@
+# Data & local run outputs
+data/*.xlsx
+data/*.csv
+outputs/local_runs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Original duplicate archive folder
+ML/
